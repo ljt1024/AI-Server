@@ -1,7 +1,8 @@
 const axios = require('axios');
 const { env } = require('../config/env');
 const { MODEL_CATALOG, MODEL_INDEX, PROVIDER_CONFIG } = require('../config/models');
-const { createHttpError, sendChatError, sendJsonError } = require('../utils/http');
+const { createHttpError, getHttpStatusCode, sendChatError, sendJsonError } = require('../utils/http');
+const { logError, logInfo, safeSerialize } = require('../utils/logger');
 const { deleteUploadedFilesByIds, normalizeFilesFromIds } = require('./fileService');
 const { isImageLikeFile } = require('../utils/upload');
 
@@ -136,6 +137,42 @@ function buildNonImageFilePrompt(files) {
   return lines.join('\n');
 }
 
+function normalizeThinkingValue(rawThinking, modelConfig) {
+  if (rawThinking === undefined || !modelConfig.supportsThinking) {
+    return undefined;
+  }
+
+  if (modelConfig.provider === 'qwen') {
+    return rawThinking;
+  }
+
+  if (modelConfig.provider === 'deepseek') {
+    if (typeof rawThinking === 'boolean') {
+      return {
+        type: rawThinking ? 'enabled' : 'disabled',
+      };
+    }
+
+    if (typeof rawThinking === 'string') {
+      const type = rawThinking.trim().toLowerCase();
+      if (type === 'enabled' || type === 'disabled') {
+        return { type };
+      }
+    }
+
+    if (rawThinking && typeof rawThinking === 'object') {
+      const type = typeof rawThinking.type === 'string' ? rawThinking.type.trim().toLowerCase() : '';
+      if (type === 'enabled' || type === 'disabled') {
+        return { type };
+      }
+    }
+
+    throw createHttpError(400, 'deepseek 的 thinking 参数格式无效，应为布尔值或 { type: "enabled|disabled" }');
+  }
+
+  return rawThinking;
+}
+
 async function processMessagesWithFiles(body, modelConfig) {
   const inlineFiles = body.files;
   const fileIds = body.fileIds;
@@ -234,6 +271,19 @@ function buildChatPayload(body, modelConfig, stream, messages) {
     }
   });
 
+  const thinkingInput = body.thinking !== undefined
+    ? body.thinking
+    : (modelConfig.provider === 'qwen' ? body.enable_thinking : undefined);
+  const thinking = normalizeThinkingValue(thinkingInput, modelConfig);
+
+  if (thinking !== undefined && modelConfig.supportsThinking) {
+    if (modelConfig.provider === 'qwen') {
+      payload.enable_thinking = thinking;
+    } else if (modelConfig.provider === 'deepseek') {
+      payload.thinking = thinking;
+    }
+  }
+
   if (stream && modelConfig.provider === 'qwen') {
     payload.stream_options = {
       ...(body.stream_options && typeof body.stream_options === 'object' ? body.stream_options : {}),
@@ -277,6 +327,19 @@ async function proxyChatCompletions(req, res, forceModel) {
     const { messages, consumedFileIds } = await processMessagesWithFiles(requestBody, modelConfig);
     const payload = buildChatPayload(requestBody, modelConfig, stream, messages);
 
+    logInfo('chat.proxy.request', {
+      requestId: req.requestId,
+      provider: modelConfig.provider,
+      model: modelConfig.id,
+      stream,
+      messageCount: Array.isArray(messages) ? messages.length : 0,
+      fileCount: (Array.isArray(requestBody.files) ? requestBody.files.length : 0)
+        + (Array.isArray(requestBody.fileIds) ? requestBody.fileIds.length : 0),
+      thinking: modelConfig.provider === 'deepseek'
+        ? payload.thinking?.type
+        : payload.enable_thinking,
+    });
+
     if (stream) {
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache');
@@ -292,11 +355,23 @@ async function proxyChatCompletions(req, res, forceModel) {
     });
 
     if (stream) {
+      logInfo('chat.proxy.upstream_connected', {
+        requestId: req.requestId,
+        provider: modelConfig.provider,
+        model: modelConfig.id,
+        upstreamStatus: response.status,
+      });
       let streamFinished = false;
       response.data.on('end', () => {
         streamFinished = true;
         void deleteUploadedFilesByIds(consumedFileIds).catch((cleanupError) => {
-          console.error('cleanup uploaded files failed', cleanupError);
+          logError('chat.proxy.cleanup_failed', {
+            requestId: req.requestId,
+            provider: modelConfig.provider,
+            model: modelConfig.id,
+            fileIds: consumedFileIds,
+            message: cleanupError.message,
+          });
         });
       });
       response.data.pipe(res);
@@ -309,8 +384,25 @@ async function proxyChatCompletions(req, res, forceModel) {
     }
 
     await deleteUploadedFilesByIds(consumedFileIds);
+    logInfo('chat.proxy.success', {
+      requestId: req.requestId,
+      provider: modelConfig.provider,
+      model: modelConfig.id,
+      upstreamStatus: response.status,
+    });
     return res.status(response.status).json(response.data);
   } catch (error) {
+    logError('chat.proxy.error', {
+      requestId: req.requestId,
+      provider: modelConfig.provider,
+      model: modelConfig.id,
+      stream,
+      status: getHttpStatusCode(error),
+      upstreamStatus: error.response?.status,
+      message: error.message,
+      upstreamData: safeSerialize(error.response?.data),
+    });
+
     if (error.status || error.statusCode) {
       return sendJsonError(res, error);
     }

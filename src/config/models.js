@@ -9,6 +9,7 @@ const MODEL_CATALOG = [
     supportsStream: true,
     supportsFileUpload: false,
     supportsVision: false,
+    supportsThinking: true,
   },
   {
     id: 'deepseek-reasoner',
@@ -18,6 +19,7 @@ const MODEL_CATALOG = [
     supportsStream: true,
     supportsFileUpload: false,
     supportsVision: false,
+    supportsThinking: true,
   },
   {
     id: 'qwen-turbo',
@@ -27,6 +29,7 @@ const MODEL_CATALOG = [
     supportsStream: true,
     supportsFileUpload: false,
     supportsVision: false,
+    supportsThinking: true,
   },
   {
     id: 'qwen3.5-plus',
@@ -36,6 +39,7 @@ const MODEL_CATALOG = [
     supportsStream: true,
     supportsFileUpload: true,
     supportsVision: true,
+    supportsThinking: true,
   },
   {
     id: 'qwen-max',
@@ -45,6 +49,7 @@ const MODEL_CATALOG = [
     supportsStream: true,
     supportsFileUpload: false,
     supportsVision: false,
+    supportsThinking: false,
   },
 ];
 
