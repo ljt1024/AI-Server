@@ -57,10 +57,12 @@ const MODEL_INDEX = new Map(MODEL_CATALOG.map((item) => [item.id, item]));
 
 const PROVIDER_CONFIG = {
   deepseek: {
+    baseURL: 'https://api.deepseek.com/v1',
     endpoint: 'https://api.deepseek.com/v1/chat/completions',
     apiKey: env.deepseekApiKey,
   },
   qwen: {
+    baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
     endpoint: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
     apiKey: env.qwenApiKey,
   },

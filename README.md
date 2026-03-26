@@ -1,6 +1,6 @@
 # AI-Server
 
-一个面向客户端的轻量级 AI 对话代理服务，统一封装 DeepSeek 和 Qwen 的聊天接口，并补齐模型列表、文件上传、分享接口、请求日志等服务端能力。
+一个面向客户端的轻量级 AI 对话代理服务，基于 LangChain 重构聊天主链路，统一封装 DeepSeek 和 Qwen 的聊天接口，并补齐模型列表、文件上传、分享接口、请求日志等服务端能力。
 
 适合这样的场景：
 
@@ -12,11 +12,13 @@
 
 - 统一的 OpenAI 风格聊天入口：`/api/chat/completions`
 - 同时支持 DeepSeek 和 Qwen
+- 基于 LangChain `ChatOpenAI` 统一封装多家 OpenAI-compatible 模型
 - 自动兼容思考参数：
   - Qwen 使用 `enable_thinking`
   - DeepSeek 使用 `thinking`
   - 客户端可统一传 `thinking`
 - 支持流式输出
+- 将 LangChain 输出适配为 OpenAI 风格的普通响应和 SSE chunk
 - 支持文件上传和 `fileId` 引用
 - 支持图片消息注入和文本文件内容注入
 - 提供模型列表接口
@@ -69,15 +71,28 @@
 │   │   ├── modelRoutes.js
 │   │   └── shareRoutes.js
 │   ├── services
+│   │   ├── chatContextService.js
 │   │   ├── chatService.js
 │   │   ├── fileService.js
-│   │   └── shareService.js
+│   │   ├── shareService.js
+│   │   └── langchain
+│   │       ├── clientFactory.js
+│   │       ├── messageTransformer.js
+│   │       └── openaiCompat.js
 │   └── utils
 │       ├── http.js
 │       ├── logger.js
 │       └── upload.js
 └── local_storage
 ```
+
+## Architecture
+
+- `chatService.js`：聊天入口编排，负责模型选择、日志、清理和错误处理
+- `chatContextService.js`：文件上下文处理，包括图片注入和文本文件提示词拼装
+- `services/langchain/clientFactory.js`：按 provider 构建 LangChain `ChatOpenAI`
+- `services/langchain/messageTransformer.js`：把 OpenAI 风格消息转换为 LangChain 消息对象
+- `services/langchain/openaiCompat.js`：把 LangChain 输出重新适配成 OpenAI 风格 JSON / SSE
 
 ## Quick Start
 

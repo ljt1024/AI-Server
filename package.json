@@ -11,8 +11,9 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@langchain/core": "^0.3.80",
+    "@langchain/openai": "^0.6.17",
     "ali-oss": "^6.23.0",
-    "axios": "^1.9.0",
     "cors": "^2.8.5",
     "dotenv": "^17.3.1",
     "express": "^5.1.0"
